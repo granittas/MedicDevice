@@ -667,12 +667,12 @@
         </div>
     </div>
     <!-- ==================== 5. JAVASCRIPT VƏ FIREBASE İNTEQRASİYASI ==================== -->
-    <script type="module">
+   <script type="module">
         // Google Firebase SDK v11 (ES modules)
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
         import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-analytics.js";
         import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-        import { getFirestore, collection, doc, setDoc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+        import { getFirestore, collection, doc, setDoc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyDCM0nB2mrtgMhCCENVKS1Ew6CSySQgPDU",
@@ -700,6 +700,7 @@
         let activeTab = null;
         let qrStream = null;
         let unsubscribeListeners = [];
+
 
         // Bugünkü tarix (YYYY-MM-DD formatında)
         function getTodayStr() {
@@ -774,35 +775,32 @@
 
         // Firebase-i işə salma
         function initFirebase() {
-            if (!isFirebaseConfigured) {
-                document.getElementById('firebase-warning').classList.remove('hidden');
-                document.getElementById('loading-overlay').classList.add('hidden');
-                return;
+    if (!isFirebaseConfigured) {
+        document.getElementById('firebase-warning').classList.remove('hidden');
+        document.getElementById('loading-overlay').classList.add('hidden');
+        return;
+    }
+    try {
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                currentUser = user;
+                await loadUserProfileAndEnter(user.uid);
+            } else {
+                cleanupListeners();
+                currentUser = null;
+                currentUserProfile = null;
+                document.getElementById('app-section').classList.add('hidden');
+                document.getElementById('auth-section').classList.remove('hidden');
             }
-            try {
-                app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
+            document.getElementById('loading-overlay').classList.add('hidden');
+        });
+    } catch (err) {
+        console.error("Firebase başlatma xətası:", err);
+        showToast("Firebase qoşulma xətası: " + err.message, "error");
+        document.getElementById('loading-overlay').classList.add('hidden');
+    }
+}
 
-                onAuthStateChanged(auth, async (user) => {
-                    if (user) {
-                        currentUser = user;
-                        await loadUserProfileAndEnter(user.uid);
-                    } else {
-                        cleanupListeners();
-                        currentUser = null;
-                        currentUserProfile = null;
-                        document.getElementById('app-section').classList.add('hidden');
-                        document.getElementById('auth-section').classList.remove('hidden');
-                    }
-                    document.getElementById('loading-overlay').classList.add('hidden');
-                });
-            } catch (err) {
-                console.error("Firebase başlatma xətası:", err);
-                showToast("Firebase qoşulma xətası: " + err.message, "error");
-                document.getElementById('loading-overlay').classList.add('hidden');
-            }
-        }
 
         function cleanupListeners() {
             unsubscribeListeners.forEach(unsub => {
