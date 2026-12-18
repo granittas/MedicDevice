@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tibbi Cihazların Sazlığının İdarə Olunması Sistemi</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        medical: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Status işıqları üçün yüngül nəbz effekti */
+        .status-pulse-green {
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            animation: pulseGreen 2s infinite;
+        }
+        .status-pulse-red {
+            box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.7);
+            animation: pulseRed 2s infinite;
+        }
+        @keyframes pulseGreen {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
+            70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        @keyframes pulseRed {
+            0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.6); }
+            70% { box-shadow: 0 0 0 8px rgba(225, 29, 72, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
+        }
+        /* Mobil alt naviqasiya üçün boşluq */
+        .pb-safe {
+            padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+        }
+        /* Yüngül scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- Bildiriş (Toast) Konteyneri -->
+    <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Yüklənmə Ekranı (Loading Overlay) -->
+    <div id="loading-overlay" class="fixed inset-0 bg-white/90 backdrop-blur-sm z-50 flex flex-col items-center justify-center transition-opacity duration-300">
+        <div class="w-12 h-12 rounded-2xl bg-teal-600 flex items-center justify-center text-white shadow-lg mb-4 animate-bounce">
+            <i class="fa-solid fa-heart-pulse text-2xl"></i>
+        </div>
+        <p class="text-sm font-medium text-slate-600">Sistem yüklənir...</p>
+    </div>
+
+    <!-- Firebase Konfiqurasiya Xəbərdarlıq Banneri (açarlar əvəz edilməyibsə görünür) -->
+    <div id="firebase-warning" class="hidden bg-amber-50 border-b border-amber-200 px-4 py-3 text-amber-800 text-xs sm:text-sm">
+        <div class="max-w-7xl mx-auto flex items-start sm:items-center gap-3">
+            <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5 sm:mt-0 text-base shrink-0"></i>
+            <div>
+                <strong>Diqqət:</strong> Google Firebase açarları hələ daxil edilməyib. Kodun yuxarısındakı <code class="bg-amber-100 px-1.5 py-0.5 rounded font-mono text-amber-900">firebaseConfig</code> obyektinə öz Firebase layihənizin məlumatlarını əlavə edin. Hal-hazırda tətbiq test (demo) rejimində açıla bilər.
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 1. GİRİŞ VƏ QEYDİYYAT PANELİ ==================== -->
+    <div id="auth-section" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+        <div class="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden">
+            <!-- Başlıq -->
+            <div class="bg-gradient-to-r from-teal-700 to-cyan-700 px-6 py-7 text-white text-center relative">
+                <div class="w-14 h-14 bg-white/15 backdrop-blur rounded-2xl flex items-center justify-center mx-auto mb-3 border border-white/25 shadow-inner">
+                    <i class="fa-solid fa-stethoscope text-2xl"></i>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Tibbi Cihazların Sazlığı</h1>
+                <p class="text-teal-100 text-xs sm:text-sm mt-1">İdarəetmə və gündəlik texniki nəzarət sistemi</p>
+            </div>
+
+            <!-- Tab Seçimi -->
+            <div class="grid grid-cols-2 border-b border-slate-200 bg-slate-50 p-1.5 gap-1.5">
+                <button id="tab-login-btn" type="button" onclick="switchAuthTab('login')"
+                    class="py-2.5 px-4 rounded-xl text-sm font-semibold transition-all bg-white text-teal-700 shadow-sm">
+                    <i class="fa-solid fa-right-to-bracket mr-1.5"></i> Daxil ol
+                </button>
+                <button id="tab-register-btn" type="button" onclick="switchAuthTab('register')"
+                    class="py-2.5 px-4 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                    <i class="fa-solid fa-user-plus mr-1.5"></i> Qeydiyyat
+                </button>
+            </div>
+
+            <div class="p-6 sm:p-7">
+                <!-- GİRİŞ FORMU -->
+                <form id="login-form" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Elektron poçt</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-envelope absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="email" id="login-email" required placeholder="numune@xestexana.az"
+                                class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Parol</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="password" id="login-password" required placeholder="••••••••"
+                                class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition">
+                        </div>
+                    </div>
+                    <button type="submit" id="login-submit-btn"
+                        class="w-full py-3 px-4 bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white font-semibold rounded-xl shadow-md shadow-teal-600/20 transition flex items-center justify-center gap-2">
+                        <span>Sisteme Daxil Ol</span>
+                        <i class="fa-solid fa-arrow-right text-sm"></i>
+                    </button>
+                </form>
+
+                <!-- QEYDİYYAT FORMU -->
+                <form id="register-form" class="hidden space-y-3.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Adı *</label>
+                            <input type="text" id="reg-firstName" required placeholder="Əli"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Soyadı *</label>
+                            <input type="text" id="reg-lastName" required placeholder="Məmmədov"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Ata adı *</label>
+                            <input type="text" id="reg-fatherName" required placeholder="Vəli"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Rolu *</label>
+                            <select id="reg-role" required
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                                <option value="user">Adi istifadəçi</option>
+                                <option value="admin">Administrator</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Şöbəsi *</label>
+                            <input type="text" id="reg-department" required placeholder="Reanimasiya / Kardiologiya"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Vəzifəsi *</label>
+                            <input type="text" id="reg-position" required placeholder="Həkim / Tibb bacısı"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Telefon nömrəsi *</label>
+                        <input type="tel" id="reg-phone" required placeholder="+994 50 123 45 67"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Elektron poçt *</label>
+                        <input type="email" id="reg-email" required placeholder="numune@xestexana.az"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Parol (ən azı 6 simvol) *</label>
+                        <input type="password" id="reg-password" required minlength="6" placeholder="••••••••"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+
+                    <button type="submit" id="reg-submit-btn"
+                        class="w-full py-3 px-4 bg-teal-600 hover:bg-teal-700 active:scale-[0.99] text-white font-semibold rounded-xl shadow-md shadow-teal-600/20 transition flex items-center justify-center gap-2 mt-2">
+                        <i class="fa-solid fa-user-check"></i>
+                        <span>Qeydiyyatdan Keç</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 2. ƏSAS TƏTBİQ (DASHBOARD) ==================== -->
+    <div id="app-section" class="hidden flex-1 flex flex-col">
+        <!-- Üst Başlıq (Header) -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                        <i class="fa-solid fa-heart-pulse text-lg"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h1 id="header-org-name" class="text-sm sm:text-base font-bold text-slate-900 truncate">Tibbi Cihazların Sazlığı Sistemi</h1>
+                        <p id="header-user-subtitle" class="text-xs text-slate-500 truncate"></p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span id="header-role-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold"></span>
+                    <button type="button" onclick="handleLogout()" title="Çıxış"
+                        class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition">
+                        <i class="fa-solid fa-right-from-bracket text-base"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Əsas Məzmun -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 pb-safe">
+            <!-- ---------- ADİ İSTİFADƏÇİ BÖLMƏLƏRİ ---------- -->
+
+            <!-- USER TAB 1: Cihazlarım -->
+            <section id="view-user-devices" class="hidden space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-bold text-slate-900">Cihazlarım</h2>
+                        <p class="text-xs sm:text-sm text-slate-500">Hər bir cihazın işlək olub-olmadığını gündə yalnız 1 dəfə təsdiq edə bilərsiniz.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1 sm:w-64">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                            <input type="text" id="user-device-search" oninput="renderUserDevices()" placeholder="Cihaz və ya seriya axtar..."
+                                class="w-full pl-8 pr-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Statistika Kartları -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+                        <p class="text-[11px] sm:text-xs font-medium text-slate-500">Cəmi cihaz</p>
+                        <p id="stat-user-total" class="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5">0</p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-3.5 border border-emerald-200/80 shadow-sm">
+                        <p class="text-[11px] sm:text-xs font-medium text-emerald-700">İşlək</p>
+                        <p id="stat-user-working" class="text-xl sm:text-2xl font-bold text-emerald-600 mt-0.5">0</p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-3.5 border border-rose-200/80 shadow-sm">
+                        <p class="text-[11px] sm:text-xs font-medium text-rose-700">Nasaz</p>
+                        <p id="stat-user-faulty" class="text-xl sm:text-2xl font-bold text-rose-600 mt-0.5">0</p>
+                    </div>
+                </div>
+
+                <!-- Cədvəl -->
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse min-w-[820px]">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase tracking-wider font-semibold">
+                                    <th class="px-4 py-3.5 w-14 text-center">Sıra</th>
+                                    <th class="px-4 py-3.5">Cihazın adı</th>
+                                    <th class="px-4 py-3.5">Cihazın markası</th>
+                                    <th class="px-4 py-3.5">Modeli</th>
+                                    <th class="px-4 py-3.5 text-center">İstehsal ili</th>
+                                    <th class="px-4 py-3.5">Seriya kodu</th>
+                                    <th class="px-4 py-3.5 text-center">Statusu</th>
+                                    <th class="px-4 py-3.5 text-center">Seçim</th>
+                                </tr>
+                            </thead>
+                            <tbody id="user-devices-tbody" class="divide-y divide-slate-100 text-sm">
+                                <tr><td colspan="8" class="px-4 py-10 text-center text-slate-400">Cihazlar yüklənir...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- USER TAB 2: QR Kod Oxuma -->
+            <section id="view-user-qr" class="hidden space-y-5 max-w-2xl mx-auto">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-900">QR Kod Oxuma</h2>
+                    <p class="text-xs sm:text-sm text-slate-500">Cihazın üzərindəki QR kodu kamera ilə oxudun və ya seriya kodunu əl ilə daxil edin.</p>
+                </div>
+
+                <!-- Kamera Paneli -->
+                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-4 sm:p-6 text-center space-y-4">
+                    <div class="relative bg-slate-900 rounded-2xl overflow-hidden aspect-video max-h-72 mx-auto flex items-center justify-center">
+                        <video id="qr-video" class="hidden w-full h-full object-cover" autoplay playsinline muted></video>
+                        <div id="qr-placeholder" class="text-slate-300 flex flex-col items-center gap-2 p-6">
+                            <i class="fa-solid fa-qrcode text-5xl text-teal-400"></i>
+                            <p class="text-xs sm:text-sm text-slate-300">Kameranı işə salaraq cihazın QR kodunu skan edin</p>
+                        </div>
+                        <!-- Skan çərçivəsi -->
+                        <div id="qr-frame" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center">
+                            <div class="w-44 h-44 border-2 border-teal-400 rounded-2xl shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]"></div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-center gap-3">
+                        <button type="button" id="btn-start-camera" onclick="startQrCamera()"
+                            class="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                            <i class="fa-solid fa-camera"></i> Kameranı İşə Sal
+                        </button>
+                        <button type="button" id="btn-stop-camera" onclick="stopQrCamera()"
+                            class="hidden px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                            <i class="fa-solid fa-stop"></i> Kameranı Dayandır
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Seriya Kodu ilə Əl ilə Axtarış -->
+                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-4 sm:p-6 space-y-3">
+                    <label class="block text-sm font-semibold text-slate-800">Seriya kodu ilə sürətli yoxlama</label>
+                    <div class="flex flex-col sm:flex-row gap-2.5">
+                        <input type="text" id="qr-manual-serial" placeholder="Məs: SN-2024-001"
+                            class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        <button type="button" onclick="lookupDeviceBySerial()"
+                            class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-solid fa-magnifying-glass"></i> Axtar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tapılan Cihaz Kartı -->
+                <div id="qr-result-card" class="hidden"></div>
+            </section>
+
+            <!-- USER TAB 3: Profil -->
+            <section id="view-user-profile" class="hidden space-y-5 max-w-3xl mx-auto">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-900">Profil və Dəstək</h2>
+                    <p class="text-xs sm:text-sm text-slate-500">Şəxsi məlumatlarınız və administratora nasazlıq bildirişi.</p>
+                </div>
+
+                <!-- Profil Məlumatları Kartı -->
+                <div id="user-profile-card" class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6"></div>
+
+                <!-- Dəstək və Nasazlıq Bildirişi Formu -->
+                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6 space-y-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-headset text-lg"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Dəstək və Nasazlıq Bildirişi</h3>
+                            <p class="text-xs text-slate-500">İşləməyən cihaz barədə qeyd yazın, mesaj birbaşa administratora göndəriləcək.</p>
+                        </div>
+                    </div>
+
+                    <form id="support-form" class="space-y-3.5">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Cihazı seçin</label>
+                            <select id="support-device-select" required
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                                <option value="">Cihaz seçin...</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Nasazlıq / Mesajınız *</label>
+                            <textarea id="support-message" rows="4" required placeholder="Cihazda baş verən problemi ətraflı təsvir edin..."
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"></textarea>
+                        </div>
+                        <button type="submit" id="support-submit-btn"
+                            class="w-full sm:w-auto px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-paper-plane"></i> Administratora Göndər
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Çıxış düyməsi -->
+                <button type="button" onclick="handleLogout()"
+                    class="w-full py-3 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-semibold rounded-2xl transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-from-bracket"></i> Hesabdan Çıxış
+                </button>
+            </section>
+
+            <!-- ---------- ADMİNİSTRATOR BÖLMƏLƏRİ ---------- -->
+
+            <!-- ADMIN TAB 1: İstifadəçilər -->
+            <section id="view-admin-users" class="hidden space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-bold text-slate-900">İstifadəçilər</h2>
+                        <p class="text-xs sm:text-sm text-slate-500">Sistemdə qeydiyyatdan keçmiş bütün istifadəçilərin siyahısı.</p>
+                    </div>
+                    <span id="admin-users-count" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 w-fit">
+                        0 istifadəçi
+                    </span>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse min-w-[900px]">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase tracking-wider font-semibold">
+                                    <th class="px-4 py-3.5 w-12 text-center">#</th>
+                                    <th class="px-4 py-3.5">Ad, Soyad, Ata adı</th>
+                                    <th class="px-4 py-3.5">Rolu</th>
+                                    <th class="px-4 py-3.5">Şöbəsi</th>
+                                    <th class="px-4 py-3.5">Vəzifəsi</th>
+                                    <th class="px-4 py-3.5">Telefon</th>
+                                    <th class="px-4 py-3.5">Elektron poçt</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-users-tbody" class="divide-y divide-slate-100 text-sm">
+                                <tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">İstifadəçilər yüklənir...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ADMIN TAB 2: Cihazlar -->
+            <section id="view-admin-devices" class="hidden space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-bold text-slate-900">Cihazlar</h2>
+                        <p class="text-xs sm:text-sm text-slate-500">Bütün tibbi cihazları əlavə edin, redaktə edin və ya silin.</p>
+                    </div>
+                    <button type="button" onclick="openDeviceModal()"
+                        class="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-xl shadow-md shadow-teal-600/20 transition flex items-center justify-center gap-2 shrink-0">
+                        <i class="fa-solid fa-plus"></i> Cihaz Əlavə Et
+                    </button>
+                </div>
+
+                <!-- Statistika -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+                        <p class="text-[11px] sm:text-xs font-medium text-slate-500">Cəmi cihaz</p>
+                        <p id="stat-admin-total" class="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5">0</p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-3.5 border border-emerald-200/80 shadow-sm">
+                        <p class="text-[11px] sm:text-xs font-medium text-emerald-700">İşlək</p>
+                        <p id="stat-admin-working" class="text-xl sm:text-2xl font-bold text-emerald-600 mt-0.5">0</p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-3.5 border border-rose-200/80 shadow-sm">
+                        <p class="text-[11px] sm:text-xs font-medium text-rose-700">Nasaz</p>
+                        <p id="stat-admin-faulty" class="text-xl sm:text-2xl font-bold text-rose-600 mt-0.5">0</p>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse min-w-[920px]">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase tracking-wider font-semibold">
+                                    <th class="px-4 py-3.5 w-14 text-center">Sıra</th>
+                                    <th class="px-4 py-3.5">Cihazın adı</th>
+                                    <th class="px-4 py-3.5">Cihazın markası</th>
+                                    <th class="px-4 py-3.5">Modeli</th>
+                                    <th class="px-4 py-3.5 text-center">İstehsal ili</th>
+                                    <th class="px-4 py-3.5">Seriya kodu</th>
+                                    <th class="px-4 py-3.5 text-center">Statusu</th>
+                                    <th class="px-4 py-3.5 text-center">Əməliyyatlar</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-devices-tbody" class="divide-y divide-slate-100 text-sm">
+                                <tr><td colspan="8" class="px-4 py-10 text-center text-slate-400">Cihazlar yüklənir...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ADMIN TAB 3: Ayarlar -->
+            <section id="view-admin-settings" class="hidden space-y-5 max-w-2xl mx-auto">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-900">Ayarlar</h2>
+                    <p class="text-xs sm:text-sm text-slate-500">Müəssisə məlumatları və sistem idarəetmə seçimləri.</p>
+                </div>
+
+                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6 space-y-4">
+                    <h3 class="text-base font-bold text-slate-900">Müəssisə Parametrləri</h3>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Müəssisənin adı</label>
+                        <input type="text" id="setting-org-name" placeholder="Məs: Mərkəzi Klinika"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+                    <button type="button" onclick="saveSettings()"
+                        class="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-xl transition flex items-center gap-2">
+                        <i class="fa-solid fa-floppy-disk"></i> Ayarları Yadda Saxla
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6 space-y-4">
+                    <h3 class="text-base font-bold text-slate-900">Texniki İdarəetmə</h3>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200">
+                        <div>
+                            <p class="text-sm font-semibold text-slate-900">Gündəlik yoxlama kilidini sıfırla</p>
+                            <p class="text-xs text-slate-500">İstifadəçilərin cihazları bu gün yenidən yoxlaya bilməsi üçün tarix qeydlərini təmizləyir.</p>
+                        </div>
+                        <button type="button" onclick="resetDailyLocks()"
+                            class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-semibold rounded-xl transition shrink-0">
+                            Kilidi Sıfırla
+                        </button>
+                    </div>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200">
+                        <div>
+                            <p class="text-sm font-semibold text-slate-900">Cihazlar siyahısını CSV olaraq yüklə</p>
+                            <p class="text-xs text-slate-500">Bütün cihazların cari statusu ilə hesabat faylı yaradır.</p>
+                        </div>
+                        <button type="button" onclick="exportDevicesCSV()"
+                            class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold rounded-xl transition shrink-0 flex items-center gap-2">
+                            <i class="fa-solid fa-file-csv"></i> Yüklə
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ADMIN TAB 4: Mesajlar -->
+            <section id="view-admin-messages" class="hidden space-y-4 max-w-4xl mx-auto">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-bold text-slate-900">Mesajlar və Nasazlıq Bildirişləri</h2>
+                        <p class="text-xs sm:text-sm text-slate-500">İstifadəçilərdən daxil olan bütün dəstək müraciətləri.</p>
+                    </div>
+                    <span id="admin-messages-unread" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 w-fit">
+                        0 yeni
+                    </span>
+                </div>
+
+                <div id="admin-messages-list" class="space-y-3">
+                    <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400 text-sm">
+                        Mesajlar yüklənir...
+                    </div>
+                </div>
+            </section>
+
+            <!-- ADMIN TAB 5: Profil -->
+            <section id="view-admin-profile" class="hidden space-y-5 max-w-3xl mx-auto">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-900">Administrator Profili</h2>
+                    <p class="text-xs sm:text-sm text-slate-500">Hesab məlumatlarınız.</p>
+                </div>
+
+                <div id="admin-profile-card" class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6"></div>
+
+                <button type="button" onclick="handleLogout()"
+                    class="w-full py-3 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-semibold rounded-2xl transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-from-bracket"></i> Hesabdan Çıxış
+                </button>
+            </section>
+        </main>
+
+        <!-- Sabit Alt Naviqasiya Paneli (Bottom Navigation Bar) -->
+        <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]">
+            <div id="bottom-nav-container" class="max-w-3xl mx-auto flex items-center justify-around h-16 px-2"></div>
+        </nav>
+    </div>
+
+    <!-- ==================== 3. CİHAZ ƏLAVƏ / REDAKTƏ MODALI ==================== -->
+    <div id="device-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-[fadeIn_0.2s_ease-out]">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                <h3 id="device-modal-title" class="text-base sm:text-lg font-bold text-slate-900">Yeni Cihaz Əlavə Et</h3>
+                <button type="button" onclick="closeDeviceModal()" class="w-8 h-8 rounded-full hover:bg-slate-200 text-slate-500 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="device-form" class="p-6 space-y-3.5">
+                <input type="hidden" id="device-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Cihazın adı *</label>
+                    <input type="text" id="dev-name" required placeholder="Məs: Xəstə monitoru"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Cihazın markası *</label>
+                        <input type="text" id="dev-brand" required placeholder="Məs: Philips"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Modeli *</label>
+                        <input type="text" id="dev-model" required placeholder="Məs: IntelliVue MX450"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">İstehsal ili *</label>
+                        <input type="number" id="dev-year" required min="1980" max="2030" placeholder="2024"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Seriya kodu *</label>
+                        <input type="text" id="dev-serial" required placeholder="SN-2024-001"
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">İlkin statusu</label>
+                    <select id="dev-status"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                        <option value="working">İşləkdir (Yaşıl)</option>
+                        <option value="faulty">Nasazdır (Qırmızı)</option>
+                    </select>
+                </div>
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="closeDeviceModal()"
+                        class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition">
+                        Ləğv et
+                    </button>
+                    <button type="submit" id="device-save-btn"
+                        class="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold shadow-sm transition">
+                        Yadda Saxla
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== 4. TƏSDİQ MODALI (confirm() əvəzinə) ==================== -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-sm p-6 text-center space-y-4">
+            <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+            </div>
+            <div>
+                <h3 id="confirm-title" class="text-base font-bold text-slate-900">Əminsiniz?</h3>
+                <p id="confirm-message" class="text-xs sm:text-sm text-slate-500 mt-1"></p>
+            </div>
+            <div class="flex items-center gap-2.5 pt-1">
+                <button type="button" id="confirm-cancel-btn"
+                    class="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 transition">
+                    Ləğv et
+                </button>
+                <button type="button" id="confirm-ok-btn"
+                    class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition">
+                    Təsdiq et
+                </button>
+            </div>
+        </div>
+    </div>
+    <!-- ==================== 5. JAVASCRIPT VƏ FIREBASE İNTEQRASİYASI ==================== -->
+    <script type="module">
+        // Google Firebase SDK v11 (ES modules)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-analytics.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDCM0nB2mrtgMhCCENVKS1Ew6CSySQgPDU",
+            authDomain: "medicaldevice-5d58f.firebaseapp.com",
+            projectId: "medicaldevice-5d58f",
+            storageBucket: "medicaldevice-5d58f.firebasestorage.app",
+            messagingSenderId: "74623351885",
+            appId: "1:74623351885:web:ca2c0dffa7e14d85a73004",
+            measurementId: "G-YV64QRB2P3"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const analytics = getAnalytics(app);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // Qlobal vəziyyət (State)
+        let isFirebaseConfigured = !firebaseConfig.apiKey.includes("BURAYA_");
+        let currentUser = null;
+        let currentUserProfile = null;
+        let allDevices = [];
+        let allUsers = [];
+        let allMessages = [];
+        let systemSettings = { orgName: "Tibbi Cihazların Sazlığı Sistemi" };
+        let activeTab = null;
+        let qrStream = null;
+        let unsubscribeListeners = [];
+
+        // Bugünkü tarix (YYYY-MM-DD formatında)
+        function getTodayStr() {
+            const d = new Date();
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        // Tarix/saat formatlaşdırma
+        function formatDateTime(ts) {
+            if (!ts) return "İndicə";
+            const date = ts.toDate ? ts.toDate() : new Date(ts);
+            if (isNaN(date.getTime())) return "—";
+            return date.toLocaleString('az-AZ', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+
+        // Toast bildiriş
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                error: 'bg-rose-600 text-white border-rose-700',
+                warning: 'bg-amber-500 text-white border-amber-600',
+                info: 'bg-slate-800 text-white border-slate-900'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-exclamation',
+                warning: 'fa-triangle-exclamation',
+                info: 'fa-circle-info'
+            };
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl shadow-lg border text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-base shrink-0"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // Xüsusi təsdiq modalı
+        function customConfirm(title, message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-title').textContent = title;
+                document.getElementById('confirm-message').textContent = message;
+                modal.classList.remove('hidden');
+
+                const okBtn = document.getElementById('confirm-ok-btn');
+                const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+                const cleanup = (result) => {
+                    modal.classList.add('hidden');
+                    okBtn.onclick = null;
+                    cancelBtn.onclick = null;
+                    resolve(result);
+                };
+
+                okBtn.onclick = () => cleanup(true);
+                cancelBtn.onclick = () => cleanup(false);
+            });
+        }
+
+        // Firebase-i işə salma
+        function initFirebase() {
+            if (!isFirebaseConfigured) {
+                document.getElementById('firebase-warning').classList.remove('hidden');
+                document.getElementById('loading-overlay').classList.add('hidden');
+                return;
+            }
+            try {
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        currentUser = user;
+                        await loadUserProfileAndEnter(user.uid);
+                    } else {
+                        cleanupListeners();
+                        currentUser = null;
+                        currentUserProfile = null;
+                        document.getElementById('app-section').classList.add('hidden');
+                        document.getElementById('auth-section').classList.remove('hidden');
+                    }
+                    document.getElementById('loading-overlay').classList.add('hidden');
+                });
+            } catch (err) {
+                console.error("Firebase başlatma xətası:", err);
+                showToast("Firebase qoşulma xətası: " + err.message, "error");
+                document.getElementById('loading-overlay').classList.add('hidden');
+            }
+        }
+
+        function cleanupListeners() {
+            unsubscribeListeners.forEach(unsub => {
+                try { unsub(); } catch (e) {}
+            });
+            unsubscribeListeners = [];
+        }
+
+        // İstifadəçi profilini yükləyib dashboard-a keçid
+        async function loadUserProfileAndEnter(uid) {
+            try {
+                const userDoc = await getDoc(doc(db, 'users', uid));
+                if (userDoc.exists()) {
+                    currentUserProfile = { id: uid, ...userDoc.data() };
+                } else {
+                    currentUserProfile = {
+                        id: uid,
+                        firstName: "İstifadəçi",
+                        lastName: "",
+                        fatherName: "",
+                        role: "user",
+                        department: "—",
+                        position: "—",
+                        phone: "—",
+                        email: currentUser?.email || ""
+                    };
+                }
+                enterApp();
+            } catch (err) {
+                console.error("Profil yüklənmədi:", err);
+                showToast("Profil məlumatlarını yükləmək mümkün olmadı.", "error");
+            }
+        }
+
+        function enterApp() {
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('app-section').classList.remove('hidden');
+
+            const isAdmin = currentUserProfile.role === 'admin';
+            const fullName = `${currentUserProfile.firstName || ''} ${currentUserProfile.lastName || ''}`.trim();
+            document.getElementById('header-user-subtitle').textContent = `${fullName} • ${currentUserProfile.department || ''}`;
+
+            const badge = document.getElementById('header-role-badge');
+            if (isAdmin) {
+                badge.textContent = "Administrator";
+                badge.className = "px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200";
+            } else {
+                badge.textContent = "Adi istifadəçi";
+                badge.className = "px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200";
+            }
+
+            buildBottomNav(isAdmin);
+            renderProfileCards();
+            subscribeToData(isAdmin);
+
+            if (isAdmin) {
+                switchAppTab('admin-devices');
+            } else {
+                switchAppTab('user-devices');
+            }
+        }
+
+        // Firestore real-vaxt dinləyiciləri
+        function subscribeToData(isAdmin) {
+            cleanupListeners();
+
+            // 1. Cihazlar (həm user, həm admin)
+            const unsubDevices = onSnapshot(collection(db, 'devices'), (snap) => {
+                allDevices = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                allDevices.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'az'));
+                renderUserDevices();
+                renderAdminDevices();
+                populateSupportDeviceSelect();
+            }, (err) => {
+                console.error("Cihazlar xətası:", err);
+                showToast("Cihazları oxumaq mümkün olmadı.", "error");
+            });
+            unsubscribeListeners.push(unsubDevices);
+
+            // 2. Ayarlar
+            const unsubSettings = onSnapshot(doc(db, 'settings', 'general'), (snap) => {
+                if (snap.exists()) {
+                    systemSettings = { ...systemSettings, ...snap.data() };
+                }
+                document.getElementById('header-org-name').textContent = systemSettings.orgName || "Tibbi Cihazların Sazlığı Sistemi";
+                const orgInput = document.getElementById('setting-org-name');
+                if (orgInput) orgInput.value = systemSettings.orgName || "";
+            }, () => {});
+            unsubscribeListeners.push(unsubSettings);
+
+            if (isAdmin) {
+                // 3. İstifadəçilər (yalnız admin)
+                const unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
+                    allUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    allUsers.sort((a, b) => (a.firstName || '').localeCompare(b.firstName || '', 'az'));
+                    renderAdminUsers();
+                }, (err) => {
+                    console.error("İstifadəçilər xətası:", err);
+                });
+                unsubscribeListeners.push(unsubUsers);
+
+                // 4. Mesajlar (yalnız admin)
+                const unsubMessages = onSnapshot(collection(db, 'messages'), (snap) => {
+                    allMessages = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    allMessages.sort((a, b) => {
+                        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+                        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+                        return tb - ta;
+                    });
+                    renderAdminMessages();
+                }, (err) => {
+                    console.error("Mesajlar xətası:", err);
+                });
+                unsubscribeListeners.push(unsubMessages);
+            }
+        }
+
+        // Alt naviqasiya qurulması
+        function buildBottomNav(isAdmin) {
+            const container = document.getElementById('bottom-nav-container');
+            const items = isAdmin ? [
+                { id: 'admin-users', icon: 'fa-users', label: 'İstifadəçilər' },
+                { id: 'admin-devices', icon: 'fa-laptop-medical', label: 'Cihazlar' },
+                { id: 'admin-settings', icon: 'fa-gear', label: 'Ayarlar' },
+                { id: 'admin-messages', icon: 'fa-envelope', label: 'Mesajlar' },
+                { id: 'admin-profile', icon: 'fa-user', label: 'Profil' }
+            ] : [
+                { id: 'user-devices', icon: 'fa-laptop-medical', label: 'Cihazlarım' },
+                { id: 'user-qr', icon: 'fa-qrcode', label: 'QR Kod' },
+                { id: 'user-profile', icon: 'fa-user', label: 'Profil' }
+            ];
+
+            container.innerHTML = items.map(item => `
+                <button type="button" data-tab="${item.id}" onclick="window.switchAppTab('${item.id}')"
+                    class="nav-tab-btn flex-1 flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-slate-500 hover:text-teal-600 transition">
+                    <i class="fa-solid ${item.icon} text-lg"></i>
+                    <span class="text-[10px] sm:text-xs font-semibold truncate">${item.label}</span>
+                </button>
+            `).join('');
+        }
+
+        window.switchAppTab = function(tabId) {
+            if (activeTab === 'user-qr' && tabId !== 'user-qr') {
+                stopQrCamera();
+            }
+            activeTab = tabId;
+
+            const allSections = [
+                'view-user-devices', 'view-user-qr', 'view-user-profile',
+                'view-admin-users', 'view-admin-devices', 'view-admin-settings',
+                'view-admin-messages', 'view-admin-profile'
+            ];
+            allSections.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.add('hidden');
+            });
+
+            const target = document.getElementById(`view-${tabId}`);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+                if (btn.dataset.tab === tabId) {
+                    btn.classList.add('text-teal-600');
+                    btn.classList.remove('text-slate-500');
+                } else {
+                    btn.classList.remove('text-teal-600');
+                    btn.classList.add('text-slate-500');
+                }
+            });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        // Giriş / Qeydiyyat tab keçidi
+        window.switchAuthTab = function(tab) {
+            const loginForm = document.getElementById('login-form');
+            const regForm = document.getElementById('register-form');
+            const loginBtn = document.getElementById('tab-login-btn');
+            const regBtn = document.getElementById('tab-register-btn');
+
+            if (tab === 'login') {
+                loginForm.classList.remove('hidden');
+                regForm.classList.add('hidden');
+                loginBtn.className = "py-2.5 px-4 rounded-xl text-sm font-semibold transition-all bg-white text-teal-700 shadow-sm";
+                regBtn.className = "py-2.5 px-4 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900";
+            } else {
+                loginForm.classList.add('hidden');
+                regForm.classList.remove('hidden');
+                regBtn.className = "py-2.5 px-4 rounded-xl text-sm font-semibold transition-all bg-white text-teal-700 shadow-sm";
+                loginBtn.className = "py-2.5 px-4 rounded-xl text-sm font-semibold transition-all text-slate-600 hover:text-slate-900";
+            }
+        };
+
+        // ==================== AUTH HANDLERS ====================
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!isFirebaseConfigured) {
+                showToast("Əvvəlcə firebaseConfig obyektinə öz Firebase açarlarınızı əlavə edin.", "warning");
+                return;
+            }
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value;
+            const btn = document.getElementById('login-submit-btn');
+            btn.disabled = true;
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+                showToast("Uğurla daxil oldunuz!", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Giriş xətası: E-poçt və ya parol yanlışdır.", "error");
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        document.getElementById('register-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!isFirebaseConfigured) {
+                showToast("Əvvəlcə firebaseConfig obyektinə öz Firebase açarlarınızı əlavə edin.", "warning");
+                return;
+            }
+            const email = document.getElementById('reg-email').value.trim();
+            const password = document.getElementById('reg-password').value;
+            const profile = {
+                firstName: document.getElementById('reg-firstName').value.trim(),
+                lastName: document.getElementById('reg-lastName').value.trim(),
+                fatherName: document.getElementById('reg-fatherName').value.trim(),
+                role: document.getElementById('reg-role').value,
+                department: document.getElementById('reg-department').value.trim(),
+                position: document.getElementById('reg-position').value.trim(),
+                phone: document.getElementById('reg-phone').value.trim(),
+                email: email,
+                createdAt: serverTimestamp()
+            };
+            const btn = document.getElementById('reg-submit-btn');
+            btn.disabled = true;
+            try {
+                const cred = await createUserWithEmailAndPassword(auth, email, password);
+                await setDoc(doc(db, 'users', cred.user.uid), profile);
+                showToast("Qeydiyyat uğurla tamamlandı!", "success");
+            } catch (err) {
+                console.error(err);
+                let msg = "Qeydiyyat zamanı xəta baş verdi.";
+                if (err.code === 'auth/email-already-in-use') msg = "Bu elektron poçt artıq qeydiyyatdan keçib.";
+                if (err.code === 'auth/weak-password') msg = "Parol ən azı 6 simvol olmalıdır.";
+                showToast(msg, "error");
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        window.handleLogout = async function() {
+            stopQrCamera();
+            if (auth) {
+                await signOut(auth);
+                showToast("Hesabdan çıxış edildi.", "info");
+            }
+        };
+
+        // ==================== RENDERING ====================
+        function statusIndicatorHtml(status) {
+            if (status === 'working') {
+                return `
+                    <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 status-pulse-green"></span>
+                        İşləkdir
+                    </div>`;
+            }
+            return `
+                <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-500 status-pulse-red"></span>
+                    Nasazdır
+                </div>`;
+        }
+
+        function isDeviceCheckedTodayByUser(device) {
+            if (!currentUser || !device.lastCheckedByUser) return false;
+            return device.lastCheckedByUser[currentUser.uid] === getTodayStr();
+        }
+
+        window.renderUserDevices = function() {
+            const tbody = document.getElementById('user-devices-tbody');
+            const query = (document.getElementById('user-device-search')?.value || '').toLowerCase().trim();
+
+            const workingCount = allDevices.filter(d => d.status === 'working').length;
+            const faultyCount = allDevices.length - workingCount;
+            document.getElementById('stat-user-total').textContent = allDevices.length;
+            document.getElementById('stat-user-working').textContent = workingCount;
+            document.getElementById('stat-user-faulty').textContent = faultyCount;
+
+            const filtered = allDevices.filter(d =>
+                (d.name || '').toLowerCase().includes(query) ||
+                (d.brand || '').toLowerCase().includes(query) ||
+                (d.model || '').toLowerCase().includes(query) ||
+                (d.serialCode || '').toLowerCase().includes(query)
+            );
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-10 text-center text-slate-400">Cihaz tapılmadı.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map((d, idx) => {
+                const checkedToday = isDeviceCheckedTodayByUser(d);
+                return `
+                <tr class="hover:bg-slate-50/80 transition">
+                    <td class="px-4 py-3.5 text-center font-semibold text-slate-500">${idx + 1}</td>
+                    <td class="px-4 py-3.5 font-semibold text-slate-900">${d.name || '—'}</td>
+                    <td class="px-4 py-3.5 text-slate-700">${d.brand || '—'}</td>
+                    <td class="px-4 py-3.5 text-slate-700">${d.model || '—'}</td>
+                    <td class="px-4 py-3.5 text-center text-slate-700">${d.year || '—'}</td>
+                    <td class="px-4 py-3.5 font-mono text-xs text-slate-600">${d.serialCode || '—'}</td>
+                    <td class="px-4 py-3.5 text-center">${statusIndicatorHtml(d.status)}</td>
+                    <td class="px-4 py-3.5 text-center">
+                        ${checkedToday ? `
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-semibold border border-slate-200">
+                                <i class="fa-solid fa-check-double text-teal-600"></i> Bu gün yoxlanılıb
+                            </span>
+                        ` : `
+                            <div class="inline-flex items-center gap-1.5">
+                                <button type="button" onclick="window.updateDeviceStatus('${d.id}', 'working')"
+                                    class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">
+                                    İşləkdir
+                                </button>
+                                <button type="button" onclick="window.updateDeviceStatus('${d.id}', 'faulty')"
+                                    title="Nasazdır kimi qeyd et"
+                                    class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold transition">
+                                    Nasazdır
+                                </button>
+                            </div>
+                        `}
+                    </td>
+                </tr>`;
+            }).join('');
+        };
+
+        // Cihazın statusunu gündə 1 dəfə yeniləmə
+        window.updateDeviceStatus = async function(deviceId, newStatus) {
+            const device = allDevices.find(d => d.id === deviceId);
+            if (!device) return;
+            if (isDeviceCheckedTodayByUser(device)) {
+                showToast("Bu cihazı bu gün artıq yoxlamısınız.", "warning");
+                return;
+            }
+            const today = getTodayStr();
+            try {
+                await updateDoc(doc(db, 'devices', deviceId), {
+                    status: newStatus,
+                    lastCheckedDate: today,
+                    [`lastCheckedByUser.${currentUser.uid}`]: today
+                });
+                showToast(
+                    newStatus === 'working' ? "Cihazın statusu 'İşləkdir' olaraq təsdiqləndi." : "Cihaz 'Nasazdır' kimi qeyd edildi.",
+                    newStatus === 'working' ? "success" : "warning"
+                );
+                if (activeTab === 'user-qr') {
+                    lookupDeviceBySerial();
+                }
+            } catch (err) {
+                console.error(err);
+                showToast("Statusu yeniləmək mümkün olmadı.", "error");
+            }
+        };
+
+        // Profil kartlarını doldurma
+        function renderProfileCards() {
+            if (!currentUserProfile) return;
+            const p = currentUserProfile;
+            const roleText = p.role === 'admin' ? 'Administrator' : 'Adi istifadəçi';
+            const html = `
+                <div class="flex flex-col sm:flex-row sm:items-center gap-4 pb-5 border-b border-slate-100">
+                    <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-teal-600 to-cyan-600 text-white flex items-center justify-center text-2xl font-bold shadow-md shrink-0">
+                        ${(p.firstName || 'İ')[0].toUpperCase()}${(p.lastName || '')[0]?.toUpperCase() || ''}
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">${p.firstName || ''} ${p.lastName || ''} ${p.fatherName || ''}</h3>
+                        <span class="inline-flex items-center px-2.5 py-0.5 mt-1 rounded-full text-xs font-semibold ${p.role === 'admin' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-slate-100 text-slate-700 border border-slate-200'}">
+                            ${roleText}
+                        </span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-5 text-sm">
+                    <div class="p-3 bg-slate-50 rounded-2xl">
+                        <p class="text-[11px] font-semibold text-slate-400 uppercase">Adı</p>
+                        <p class="font-semibold text-slate-800 mt-0.5">${p.firstName || '—'}</p>
+                    </div>
+                    <div class="p-3 bg-slate-50 rounded-2xl">
+                        <p class="text-[11px] font-semibold text-slate-400 uppercase">Soyadı</p>
+                        <p class="font-semibold text-slate-800 mt-0.5">${p.lastName || '—'}</p>
+                    </div>
+                    <div class="p-3 bg-slate-50 rounded-2xl">
+                        <p class="text-[11px] font-semibold text-slate-400 uppercase">Ata adı</p>
+                        <p class="font-semibold text-slate-800 mt-0.5">${p.fatherName || '—'}</p>
+                    </div>
+                    <div class="p-3 bg-slate-50 rounded-2xl">
+                        <p class="text-[11px] font-semibold text-slate-400 uppercase">Rolu</p>
+                        <p class="font-semibold text-slate-800 mt-0.5">${roleText}</p>
+                    </div>
+                    <div class="p-3 bg-slate-50 rounded-2xl">
+                        <p class="text-[11px] font-semibold text-slate-400 uppercase">Şöbəsi</p>
+                        <p class="font-semibold text-slate-800 mt-0.5">${p.department || '—'}</p>
+                    </div>
+                    <div class="p-3 bg-slate-50 rounded-2xl">
+                        <p class="text-[11px] font-semibold text-slate-400 uppercase">Vəzifəsi</p>
+                        <p class="font-semibold text-slate-800 mt-0.5">${p.position || '—'}</p>
+                    </div>
+                    <div class="p-3 bg-slate-50 rounded-2xl">
+                        <p class="text-[11px] font-semibold text-slate-400 uppercase">Telefon nömrəsi</p>
+                        <p class="font-semibold text-slate-800 mt-0.5">${p.phone || '—'}</p>
+                    </div>
+                    <div class="p-3 bg-slate-50 rounded-2xl">
+                        <p class="text-[11px] font-semibold text-slate-400 uppercase">Elektron poçtu</p>
+                        <p class="font-semibold text-slate-800 mt-0.5 break-all">${p.email || '—'}</p>
+                    </div>
+                </div>`;
+            document.getElementById('user-profile-card').innerHTML = html;
+            document.getElementById('admin-profile-card').innerHTML = html;
+        }
+
+        function populateSupportDeviceSelect() {
+            const sel = document.getElementById('support-device-select');
+            if (!sel) return;
+            const currentVal = sel.value;
+            sel.innerHTML = `<option value="">Cihaz seçin...</option>` +
+                allDevices.map(d => `<option value="${d.id}">${d.name} (${d.brand} - ${d.serialCode})</option>`).join('') +
+                `<option value="other">Digər / Siyahıda yoxdur</option>`;
+            sel.value = currentVal;
+        }
+
+        // Dəstək mesajı göndərmə
+        document.getElementById('support-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const devId = document.getElementById('support-device-select').value;
+            const msgText = document.getElementById('support-message').value.trim();
+            if (!msgText) return;
+
+            const device = allDevices.find(d => d.id === devId);
+            const btn = document.getElementById('support-submit-btn');
+            btn.disabled = true;
+            try {
+                await addDoc(collection(db, 'messages'), {
+                    senderId: currentUser.uid,
+                    senderName: `${currentUserProfile.firstName || ''} ${currentUserProfile.lastName || ''}`.trim(),
+                    department: currentUserProfile.department || '—',
+                    phone: currentUserProfile.phone || '—',
+                    deviceId: devId || 'other',
+                    deviceName: device ? `${device.name} (${device.brand})` : 'Digər cihaz',
+                    serialCode: device ? device.serialCode : '—',
+                    message: msgText,
+                    status: 'unread',
+                    createdAt: serverTimestamp()
+                });
+                document.getElementById('support-form').reset();
+                showToast("Nasazlıq bildirişi administratora uğurla göndərildi!", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Mesajı göndərmək mümkün olmadı.", "error");
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        // ==================== QR KOD & SERİYA AXTARIŞI ====================
+        window.startQrCamera = async function() {
+            const video = document.getElementById('qr-video');
+            const placeholder = document.getElementById('qr-placeholder');
+            const frame = document.getElementById('qr-frame');
+            const startBtn = document.getElementById('btn-start-camera');
+            const stopBtn = document.getElementById('btn-stop-camera');
+
+            try {
+                qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                video.srcObject = qrStream;
+                video.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                frame.classList.remove('hidden');
+                startBtn.classList.add('hidden');
+                stopBtn.classList.remove('hidden');
+                showToast("Kamera aktivdir. Zəhmət olmasa cihazın QR kodunu yönəldin.", "info");
+            } catch (err) {
+                console.warn("Kamera icazəsi verilmədi:", err);
+                showToast("Kameraya giriş mümkün olmadı. Zəhmət olmasa seriya kodunu əl ilə daxil edin.", "warning");
+            }
+        };
+
+        window.stopQrCamera = function() {
+            if (qrStream) {
+                qrStream.getTracks().forEach(t => t.stop());
+                qrStream = null;
+            }
+            const video = document.getElementById('qr-video');
+            const placeholder = document.getElementById('qr-placeholder');
+            const frame = document.getElementById('qr-frame');
+            const startBtn = document.getElementById('btn-start-camera');
+            const stopBtn = document.getElementById('btn-stop-camera');
+
+            if (video) { video.srcObject = null; video.classList.add('hidden'); }
+            if (placeholder) placeholder.classList.remove('hidden');
+            if (frame) frame.classList.add('hidden');
+            if (startBtn) startBtn.classList.remove('hidden');
+            if (stopBtn) stopBtn.classList.add('hidden');
+        };
+
+        window.lookupDeviceBySerial = function() {
+            const serial = document.getElementById('qr-manual-serial').value.trim().toLowerCase();
+            const card = document.getElementById('qr-result-card');
+            if (!serial) {
+                showToast("Zəhmət olmasa seriya kodunu daxil edin.", "warning");
+                return;
+            }
+            const device = allDevices.find(d => (d.serialCode || '').toLowerCase() === serial);
+            if (!device) {
+                card.classList.remove('hidden');
+                card.innerHTML = `
+                    <div class="bg-white rounded-3xl border border-rose-200 p-6 text-center text-rose-600">
+                        <i class="fa-solid fa-circle-xmark text-3xl mb-2"></i>
+                        <p class="font-semibold text-sm">Bu seriya kodu ilə cihaz tapılmadı.</p>
+                    </div>`;
+                return;
+            }
+            const checkedToday = isDeviceCheckedTodayByUser(device);
+            card.classList.remove('hidden');
+            card.innerHTML = `
+                <div class="bg-white rounded-3xl border border-teal-200 shadow-sm p-5 sm:p-6 space-y-4">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-bold text-slate-900">${device.name}</h3>
+                            <p class="text-xs text-slate-500">${device.brand} • ${device.model} (${device.year})</p>
+                            <p class="text-xs font-mono text-slate-600 mt-1">Seriya: ${device.serialCode}</p>
+                        </div>
+                        ${statusIndicatorHtml(device.status)}
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+                        ${checkedToday ? `
+                            <span class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold">
+                                <i class="fa-solid fa-check-double text-teal-600"></i> Bu gün yoxlanılıb
+                            </span>
+                        ` : `
+                            <button type="button" onclick="window.updateDeviceStatus('${device.id}', 'working')"
+                                class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition">
+                                İşləkdir
+                            </button>
+                            <button type="button" onclick="window.updateDeviceStatus('${device.id}', 'faulty')"
+                                class="flex-1 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-sm font-semibold rounded-xl transition">
+                                Nasazdır
+                            </button>
+                        `}
+                    </div>
+                </div>`;
+        };
+
+        // ==================== ADMIN PANELİ FUNKSİYALARI ====================
+        function renderAdminUsers() {
+            const tbody = document.getElementById('admin-users-tbody');
+            document.getElementById('admin-users-count').textContent = `${allUsers.length} istifadəçi`;
+            if (allUsers.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">Hələ istifadəçi yoxdur.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = allUsers.map((u, idx) => `
+                <tr class="hover:bg-slate-50/80 transition">
+                    <td class="px-4 py-3.5 text-center font-semibold text-slate-500">${idx + 1}</td>
+                    <td class="px-4 py-3.5 font-semibold text-slate-900">${u.firstName || ''} ${u.lastName || ''} ${u.fatherName || ''}</td>
+                    <td class="px-4 py-3.5">
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${u.role === 'admin' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-slate-100 text-slate-700 border border-slate-200'}">
+                            ${u.role === 'admin' ? 'Administrator' : 'Adi istifadəçi'}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3.5 text-slate-700">${u.department || '—'}</td>
+                    <td class="px-4 py-3.5 text-slate-700">${u.position || '—'}</td>
+                    <td class="px-4 py-3.5 text-slate-700">${u.phone || '—'}</td>
+                    <td class="px-4 py-3.5 text-slate-600 text-xs">${u.email || '—'}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderAdminDevices() {
+            const tbody = document.getElementById('admin-devices-tbody');
+            const workingCount = allDevices.filter(d => d.status === 'working').length;
+            document.getElementById('stat-admin-total').textContent = allDevices.length;
+            document.getElementById('stat-admin-working').textContent = workingCount;
+            document.getElementById('stat-admin-faulty').textContent = allDevices.length - workingCount;
+
+            if (allDevices.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-10 text-center text-slate-400">Hələ cihaz əlavə edilməyib. Yuxarıdakı düymə ilə yeni cihaz əlavə edin.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = allDevices.map((d, idx) => `
+                <tr class="hover:bg-slate-50/80 transition">
+                    <td class="px-4 py-3.5 text-center font-semibold text-slate-500">${idx + 1}</td>
+                    <td class="px-4 py-3.5 font-semibold text-slate-900">${d.name || '—'}</td>
+                    <td class="px-4 py-3.5 text-slate-700">${d.brand || '—'}</td>
+                    <td class="px-4 py-3.5 text-slate-700">${d.model || '—'}</td>
+                    <td class="px-4 py-3.5 text-center text-slate-700">${d.year || '—'}</td>
+                    <td class="px-4 py-3.5 font-mono text-xs text-slate-600">${d.serialCode || '—'}</td>
+                    <td class="px-4 py-3.5 text-center">${statusIndicatorHtml(d.status)}</td>
+                    <td class="px-4 py-3.5 text-center">
+                        <div class="inline-flex items-center gap-1.5">
+                            <button type="button" onclick="window.openDeviceModal('${d.id}')" title="Redaktə et"
+                                class="p-2 rounded-xl bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-700 transition">
+                                <i class="fa-solid fa-pen text-xs"></i>
+                            </button>
+                            <button type="button" onclick="window.deleteDevice('${d.id}')" title="Sil"
+                                class="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition">
+                                <i class="fa-solid fa-trash text-xs"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderAdminMessages() {
+            const container = document.getElementById('admin-messages-list');
+            const unreadCount = allMessages.filter(m => m.status !== 'resolved').length;
+            document.getElementById('admin-messages-unread').textContent = `${unreadCount} yeni`;
+
+            if (allMessages.length === 0) {
+                container.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400 text-sm">Hələ heç bir bildiriş yoxdur.</div>`;
+                return;
+            }
+            container.innerHTML = allMessages.map(m => {
+                const isResolved = m.status === 'resolved';
+                return `
+                <div class="bg-white rounded-2xl border ${isResolved ? 'border-slate-200 opacity-80' : 'border-rose-200'} shadow-sm p-4 sm:p-5 space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl ${isResolved ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'} flex items-center justify-center shrink-0">
+                                <i class="fa-solid ${isResolved ? 'fa-check' : 'fa-bell'}"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-slate-900">${m.senderName || 'İstifadəçi'} <span class="font-normal text-xs text-slate-500">• ${m.department || '—'}</span></p>
+                                <p class="text-xs text-slate-500">${formatDateTime(m.createdAt)} • ${m.phone || '—'}</p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="window.toggleMessageStatus('${m.id}', '${isResolved ? 'unread' : 'resolved'}')"
+                            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition w-fit ${isResolved ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' : 'bg-slate-900 text-white hover:bg-slate-800'}">
+                            ${isResolved ? '✓ Həll edildi' : 'Həll edildi kimi qeyd et'}
+                        </button>
+                    </div>
+                    <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                        <p class="text-xs font-semibold text-teal-700 mb-1"><i class="fa-solid fa-laptop-medical mr-1"></i> ${m.deviceName || '—'} <span class="font-mono text-slate-500">(${m.serialCode || '—'})</span></p>
+                        <p class="text-sm text-slate-700 whitespace-pre-line">${m.message || ''}</p>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        window.toggleMessageStatus = async function(msgId, newStatus) {
+            try {
+                await updateDoc(doc(db, 'messages', msgId), { status: newStatus });
+                showToast(newStatus === 'resolved' ? "Bildiriş həll edildi kimi qeyd edildi." : "Bildiriş yenidən açıq kimi qeyd edildi.", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Statusu dəyişmək mümkün olmadı.", "error");
+            }
+        };
+
+        // Cihaz əlavə / redaktə modalı
+        window.openDeviceModal = function(deviceId = null) {
+            const modal = document.getElementById('device-modal');
+            const title = document.getElementById('device-modal-title');
+            document.getElementById('device-form').reset();
+            document.getElementById('device-id').value = deviceId || '';
+
+            if (deviceId) {
+                const d = allDevices.find(item => item.id === deviceId);
+                if (d) {
+                    title.textContent = "Cihazı Redaktə Et";
+                    document.getElementById('dev-name').value = d.name || '';
+                    document.getElementById('dev-brand').value = d.brand || '';
+                    document.getElementById('dev-model').value = d.model || '';
+                    document.getElementById('dev-year').value = d.year || '';
+                    document.getElementById('dev-serial').value = d.serialCode || '';
+                    document.getElementById('dev-status').value = d.status || 'working';
+                }
+            } else {
+                title.textContent = "Yeni Cihaz Əlavə Et";
+            }
+            modal.classList.remove('hidden');
+        };
+
+        window.closeDeviceModal = function() {
+            document.getElementById('device-modal').classList.add('hidden');
+        };
+
+        document.getElementById('device-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('device-id').value;
+            const data = {
+                name: document.getElementById('dev-name').value.trim(),
+                brand: document.getElementById('dev-brand').value.trim(),
+                model: document.getElementById('dev-model').value.trim(),
+                year: Number(document.getElementById('dev-year').value),
+                serialCode: document.getElementById('dev-serial').value.trim(),
+                status: document.getElementById('dev-status').value
+            };
+            const btn = document.getElementById('device-save-btn');
+            btn.disabled = true;
+            try {
+                if (id) {
+                    await updateDoc(doc(db, 'devices', id), data);
+                    showToast("Cihaz məlumatları yeniləndi.", "success");
+                } else {
+                    await addDoc(collection(db, 'devices'), {
+                        ...data,
+                        lastCheckedDate: null,
+                        lastCheckedByUser: {},
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Yeni cihaz uğurla əlavə edildi.", "success");
+                }
+                closeDeviceModal();
+            } catch (err) {
+                console.error(err);
+                showToast("Cihazı yadda saxlamaq mümkün olmadı.", "error");
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        window.deleteDevice = async function(deviceId) {
+            const ok = await customConfirm("Cihazı silmək", "Bu cihazı bazadan silmək istədiyinizə əminsiniz? Bu əməliyyat geri qaytarıla bilməz.");
+            if (!ok) return;
+            try {
+                await deleteDoc(doc(db, 'devices', deviceId));
+                showToast("Cihaz bazadan silindi.", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Cihazı silmək mümkün olmadı.", "error");
+            }
+        };
+
+        // Ayarlar
+        window.saveSettings = async function() {
+            const orgName = document.getElementById('setting-org-name').value.trim();
+            if (!orgName) return;
+            try {
+                await setDoc(doc(db, 'settings', 'general'), { orgName }, { merge: true });
+                showToast("Ayarlar yadda saxlanıldı.", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Ayarları yadda saxlamaq mümkün olmadı.", "error");
+            }
+        };
+
+        window.resetDailyLocks = async function() {
+            const ok = await customConfirm("Kilidi sıfırla", "Bütün cihazların gündəlik yoxlama kilidi sıfırlanacaq. Davam edək?");
+            if (!ok) return;
+            try {
+                const updates = allDevices.map(d =>
+                    updateDoc(doc(db, 'devices', d.id), { lastCheckedDate: null, lastCheckedByUser: {} })
+                );
+                await Promise.all(updates);
+                showToast("Gündəlik yoxlama kilidi sıfırlandı.", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("Kilidi sıfırlamaq mümkün olmadı.", "error");
+            }
+        };
+
+        window.exportDevicesCSV = function() {
+            if (allDevices.length === 0) {
+                showToast("Yükləmək üçün cihaz yoxdur.", "warning");
+                return;
+            }
+            const headers = ["Sira", "Cihazin adi", "Markasi", "Modeli", "Istehsal ili", "Seriya kodu", "Statusu"];
+            const rows = allDevices.map((d, i) => [
+                i + 1,
+                `"${(d.name || '').replace(/"/g, '""')}"`,
+                `"${(d.brand || '').replace(/"/g, '""')}"`,
+                `"${(d.model || '').replace(/"/g, '""')}"`,
+                d.year || '',
+                `"${(d.serialCode || '').replace(/"/g, '""')}"`,
+                d.status === 'working' ? 'Islekdir' : 'Nasazdir'
+            ]);
+            const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `tibbi_cihazlar_${getTodayStr()}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("CSV hesabatı yükləndi.", "success");
+        };
+
+        // Başlatma
+        initFirebase();
+    </script>
+</body>
+</html>
